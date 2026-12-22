@@ -1,22 +1,19 @@
 //! Direct Cloud Code quota for a Tidemark-owned OAuth session.
 //!
-//! This asks Cloud Code the same `retrieveUserQuotaSummary` question the local `agy` server
-//! answers, with Tidemark's own login, and hands the body to the parser the local source
-//! uses. The two sources differ in how they authenticate and in nothing the card shows.
+//! Prefer the grouped quota summary the local `agy` server uses. Cloud Code can return
+//! HTTP 200 with only the Claude/GPT pool (#118); in that case ask the alternate Google
+//! host for the missing shared Gemini pool, keeping the production readings intact.
+//! Per-model endpoints cannot substitute for the grouped summary: they do not establish
+//! which models share a pool or report all its cadences.
 //!
-//! The summary is written per quota group, which is the unit Google limits: Claude and
-//! GPT-OSS draw on one shared bucket. The per-model `fetchAvailableModels` this replaced
-//! repeated that bucket once per model with no group identity to merge on, which is how
-//! one shared limit came to be drawn as an Anthropic bar and an OpenAI bar.
-//!
-//! Unlike the per-model call, this one needs the project: asked without it, the server
-//! answers `403 SUBSCRIPTION_REQUIRED` even for an account it would otherwise serve.
+//! The summary needs a project: asked without it, the server can answer
+//! `403 SUBSCRIPTION_REQUIRED` even for an account it would otherwise serve.
 
 use tidemark_types::{AccountId, Snapshot, Timestamp};
 
 use crate::providers::ProviderError;
 
-use super::PROVIDER_ID;
+use super::{PROVIDER_ID, SummaryScope, oauth, parse_summary};
 
 /// Fetches the quota summary using the OAuth access token and the account's project.
 pub async fn fetch(
@@ -26,6 +23,50 @@ pub async fn fetch(
     project_id: Option<&str>,
     account: &AccountId,
 ) -> Result<Snapshot, ProviderError> {
+    let alternate = (endpoint.trim_end_matches('/') == oauth::API_ENDPOINTS[0])
+        .then_some(oauth::API_ENDPOINTS[1]);
+    fetch_at(
+        client,
+        endpoint,
+        alternate,
+        access_token,
+        project_id,
+        account,
+    )
+    .await
+}
+
+async fn fetch_at(
+    client: &reqwest::Client,
+    endpoint: &str,
+    alternate: Option<&str>,
+    access_token: &str,
+    project_id: Option<&str>,
+    account: &AccountId,
+) -> Result<Snapshot, ProviderError> {
+    let body = request_summary(client, endpoint, access_token, project_id).await?;
+    let mut summary = parse_summary(&body, SummaryScope::All)?;
+    if let Some(alternate) = alternate
+        && !summary
+            .windows
+            .iter()
+            .any(|window| window.key.as_str().starts_with("gemini/"))
+        && let Ok(body) = request_summary(client, alternate, access_token, project_id).await
+        && let Ok(gemini) = parse_summary(&body, SummaryScope::SharedGemini)
+    {
+        summary.windows.extend(gemini.windows);
+        summary.models.extend(gemini.models);
+    }
+    // User status is a local-server RPC; an OAuth token is its own proof of login.
+    Ok(summary.snapshot(None, Timestamp::now(), account))
+}
+
+async fn request_summary(
+    client: &reqwest::Client,
+    endpoint: &str,
+    access_token: &str,
+    project_id: Option<&str>,
+) -> Result<String, ProviderError> {
     let url = format!(
         "{}/v1internal:retrieveUserQuotaSummary",
         endpoint.trim_end_matches('/')
@@ -39,16 +80,13 @@ pub async fn fetch(
     let response = client
         .post(&url)
         .bearer_auth(access_token)
-        .header(
-            reqwest::header::USER_AGENT,
-            super::oauth::cloud_code_user_agent(),
-        )
+        .header(reqwest::header::USER_AGENT, oauth::cloud_code_user_agent())
         .json(&payload)
         .send()
         .await
         .map_err(ProviderError::Transport)?;
     let sent_body = payload.to_string();
-    let body = crate::providers::read_body(
+    crate::providers::read_body(
         PROVIDER_ID,
         crate::debug::Sent {
             method: "POST",
@@ -58,10 +96,7 @@ pub async fn fetch(
         response,
         &[access_token],
     )
-    .await?;
-    // No user status to go with it: that is a local-server RPC, and an OAuth token is
-    // its own proof that somebody is logged in.
-    super::parse_for_account(&body, None, Timestamp::now(), account)
+    .await
 }
 
 #[cfg(test)]
@@ -73,9 +108,15 @@ mod tests {
     use std::thread;
 
     const RECORDED: &str = include_str!("../../../tests/fixtures/antigravity-quota-summary.json");
+    const THIRD_PARTY_ONLY: &str = r#"{"groups":[{"buckets":[
+        {"bucketId":"3p-weekly","displayName":"Weekly Limit Remaining","window":"weekly","remainingFraction":1},
+        {"bucketId":"3p-5h","displayName":"Five Hour Limit Remaining","window":"5h","remainingFraction":1}
+    ],"displayName":"Claude and GPT models",
+    "description":"Models within this group: Claude Opus 5.5, Claude Sonnet 5.5"}]}"#;
 
-    /// Captures exactly one request and returns one successful JSON response.
+    /// Captures one request and returns the specified HTTP response.
     fn one_request_server(
+        status: u16,
         response_body: &'static str,
     ) -> (String, mpsc::Receiver<String>, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("loopback listener");
@@ -105,7 +146,7 @@ mod tests {
             request_tx.send(request).expect("request captured");
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 response_body.len(),
                 response_body
             )
@@ -123,6 +164,7 @@ mod tests {
     #[test]
     fn direct_quota_requests_announce_hub_compatibility_and_tidemark() {
         let (base, requests, server) = one_request_server(
+            200,
             r#"{"groups":[{"displayName":"Claude and GPT models","buckets":[{"bucketId":"3p-weekly","window":"weekly","remainingFraction":0.5}]}]}"#,
         );
         let client = crate::providers::http::client().expect("client");
@@ -140,14 +182,14 @@ mod tests {
             .expect("product identified");
         assert!(agent.starts_with("user-agent: Tidemark/"), "{agent}");
         assert!(
-            agent.contains("(compatible; antigravity/hub/2.9.1 "),
+            agent.contains("(compatible; antigravity/hub/2.24.0 "),
             "Cloud Code otherwise rejects this client: {agent}"
         );
     }
 
     #[test]
     fn a_login_without_a_project_asks_without_one() {
-        let (base, requests, server) = one_request_server(RECORDED);
+        let (base, requests, server) = one_request_server(200, RECORDED);
         let client = crate::providers::http::client().expect("client");
         block_on(fetch(&client, &base, "token", None, &AccountId::default()))
             .expect("quota fetched");
@@ -162,7 +204,7 @@ mod tests {
 
     #[test]
     fn direct_fetch_sends_the_project_and_owned_bearer_token() {
-        let (base, requests, server) = one_request_server(RECORDED);
+        let (base, requests, server) = one_request_server(200, RECORDED);
         let client = crate::providers::http::client().expect("client");
         let snapshot = block_on(fetch(
             &client,
@@ -191,7 +233,7 @@ mod tests {
     fn claude_and_gpt_share_one_window_keyed_like_the_local_source() {
         // The bug this module was rewritten for: one shared limit must be one bar, under
         // the key the local `agy` source files it under, so switching sources keeps history.
-        let (base, _requests, server) = one_request_server(RECORDED);
+        let (base, _requests, server) = one_request_server(200, RECORDED);
         let client = crate::providers::http::client().expect("client");
         let snapshot = block_on(fetch(
             &client,
@@ -228,5 +270,86 @@ mod tests {
                 .any(|row| row.label == "Claude and GPT models"
                     && row.value == "Claude Opus, Claude Sonnet, GPT-OSS")
         );
+    }
+
+    #[test]
+    fn a_partial_summary_recovers_the_shared_gemini_pool_without_replacing_third_party() {
+        let (base, _primary_requests, primary) = one_request_server(200, THIRD_PARTY_ONLY);
+        let (alternate, requests, secondary) = one_request_server(
+            200,
+            r#"{"groups":[
+                {"displayName":"Gemini Models","description":"Models within this group: Gemini Flash",
+                 "buckets":[
+                    {"bucketId":"gemini-weekly","window":"weekly","remainingFraction":0.75},
+                    {"bucketId":"gemini-5h","window":"5h","remainingFraction":0.5,"resetTime":"2026-12-22T18:00:00Z"}
+                 ]},
+                {"displayName":"Claude and GPT models","description":"Models within this group: Other models",
+                 "buckets":[{"bucketId":"3p-5h","window":"5h","remainingFraction":0.5}]}
+            ]}"#,
+        );
+        let expected_reset = Timestamp::from_unix(1_797_962_400).expect("known reset");
+        let client = crate::providers::http::client().expect("client");
+        let snapshot = block_on(fetch_at(
+            &client,
+            &base,
+            Some(&alternate),
+            "owned-access",
+            Some("aicode-consumers"),
+            &AccountId::default(),
+        ))
+        .expect("partial summary supplemented");
+        let request = requests.try_recv().expect("fallback request");
+        primary.join().expect("primary stopped");
+        secondary.join().expect("secondary stopped");
+        assert!(request.starts_with("POST /v1internal:retrieveUserQuotaSummary "));
+        assert!(request.contains("authorization: Bearer owned-access"));
+        assert!(request.ends_with(r#"{"project":"aicode-consumers"}"#));
+        let windows: Vec<_> = snapshot
+            .windows
+            .iter()
+            .map(|w| (w.key.as_str(), w.used_percent, w.resets_at))
+            .collect();
+        assert_eq!(
+            windows,
+            [
+                ("3p/w604800", 0.0, None),
+                ("3p/w18000", 0.0, None),
+                ("gemini/w604800", 25.0, None),
+                ("gemini/w18000", 50.0, Some(expected_reset)),
+            ]
+        );
+        let models = &snapshot.details[0].rows;
+        assert_eq!(models[0].value, "Claude Opus 5.5, Claude Sonnet 5.5");
+        assert_eq!(models[1].value, "Gemini Flash");
+    }
+
+    #[test]
+    fn an_unavailable_or_still_partial_alternate_keeps_the_primary_reading() {
+        for (status, response) in [(503, "{}"), (200, THIRD_PARTY_ONLY)] {
+            let (base, _primary_requests, primary) = one_request_server(200, THIRD_PARTY_ONLY);
+            let (alternate, requests, secondary) = one_request_server(status, response);
+            let client = crate::providers::http::client().expect("client");
+            let snapshot = block_on(fetch_at(
+                &client,
+                &base,
+                Some(&alternate),
+                "owned-access",
+                Some("aicode-consumers"),
+                &AccountId::default(),
+            ))
+            .expect("the third-party readings remain usable");
+            requests.try_recv().expect("fallback was attempted");
+            primary.join().expect("primary stopped");
+            secondary.join().expect("secondary stopped");
+            let windows: Vec<_> = snapshot
+                .windows
+                .iter()
+                .map(|w| (w.key.as_str(), w.used_percent, w.resets_at))
+                .collect();
+            assert_eq!(
+                windows,
+                [("3p/w604800", 0.0, None), ("3p/w18000", 0.0, None)]
+            );
+        }
     }
 }

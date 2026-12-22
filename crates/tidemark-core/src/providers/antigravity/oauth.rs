@@ -15,10 +15,8 @@ const REDIRECT_PATH: &str = "/oauth-callback";
 const SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs";
 /// Cloud Code hosts, production first.
 ///
-/// `daily-` is a staging host and stays only as a second chance for a login that
-/// production refused. The order is load-bearing beyond the login: the direct quota fetch
-/// reads `API_ENDPOINTS[0]` outright, so a staging host in front would have production
-/// quota read from it every poll.
+/// Quota polling starts with production; `daily-` is only consulted to recover an omitted
+/// Gemini pool. Login provisioning also tries it if production refuses the request.
 pub(super) const API_ENDPOINTS: &[&str] = &[
     "https://cloudcode-pa.googleapis.com",
     "https://daily-cloudcode-pa.googleapis.com",
@@ -29,6 +27,7 @@ const PROJECT_POLLS: usize = 5;
 /// Cloud Code selects Antigravity consumer access from the Hub compatibility token.
 /// Without it, even valid tokens get `UNSUPPORTED_CLIENT` at setup and 429 at quota.
 /// Keep Tidemark as the actual product identity rather than impersonating the Hub.
+/// Older Hub versions can return a successful summary with only the third-party pool.
 pub(super) fn cloud_code_user_agent() -> String {
     let platform = match std::env::consts::OS {
         "macos" => "darwin",
@@ -40,7 +39,7 @@ pub(super) fn cloud_code_user_agent() -> String {
         other => other,
     };
     format!(
-        "{} (compatible; antigravity/hub/2.9.1 {platform}/{architecture})",
+        "{} (compatible; antigravity/hub/2.24.0 {platform}/{architecture})",
         tidemark_types::user_agent()
     )
 }
@@ -440,7 +439,7 @@ mod tests {
                 .expect("product identified");
             assert!(agent.starts_with("user-agent: Tidemark/"), "{agent}");
             assert!(
-                agent.contains("(compatible; antigravity/hub/2.9.1 "),
+                agent.contains("(compatible; antigravity/hub/2.24.0 "),
                 "Cloud Code otherwise rejects this client: {agent}"
             );
         }
