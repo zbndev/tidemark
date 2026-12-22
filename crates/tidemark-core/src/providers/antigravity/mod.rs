@@ -3,9 +3,8 @@
 //! The hardest of the five, and not because of the payload. Quota here is not an endpoint
 //! on the internet — it is an RPC on a loopback HTTPS server with a self-signed certificate
 //! that only exists while a CLI process is alive. [`agy`] is that half of the work; this
-//! module is the meaning. A Tidemark login asks Cloud Code the same question directly
-//! ([`direct`]) and its answer is read by the same parser, so the source changes how the
-//! account authenticates and nothing the card shows.
+//! module is the meaning. A Tidemark login asks Cloud Code for the grouped summary
+//! ([`direct`]); both sources use the same quota parser and window keys.
 //!
 //! # What the payload says, and what it does not
 //!
@@ -519,6 +518,38 @@ pub(super) fn parse_for_account(
     captured_at: Timestamp,
     account: &AccountId,
 ) -> Result<Snapshot, ProviderError> {
+    let summary = parse_summary(quota, SummaryScope::All)?;
+    Ok(summary.snapshot(status, captured_at, account))
+}
+
+enum SummaryScope {
+    All,
+    SharedGemini,
+}
+
+struct QuotaSummary {
+    windows: Vec<Window>,
+    models: Vec<DetailRow>,
+}
+
+impl QuotaSummary {
+    fn snapshot(
+        self,
+        status: Option<&str>,
+        captured_at: Timestamp,
+        account: &AccountId,
+    ) -> Snapshot {
+        Snapshot {
+            provider: ProviderId::new(PROVIDER_ID),
+            account: account.clone(),
+            captured_at,
+            windows: self.windows,
+            details: details(status, self.models),
+        }
+    }
+}
+
+fn parse_summary(quota: &str, scope: SummaryScope) -> Result<QuotaSummary, ProviderError> {
     let envelope: QuotaEnvelope = serde_json::from_str(quota)
         .map_err(|error| format!("not a quota summary: {error}"))
         .map_err(ProviderError::malformed)?;
@@ -532,12 +563,18 @@ pub(super) fn parse_for_account(
         let title = nonempty(group.display_name.as_deref())
             .map(str::to_owned)
             .unwrap_or_else(|| format!("Group {}", index + 1));
+        let before = windows.len();
         for bucket in group.buckets.iter().flatten() {
+            if matches!(scope, SummaryScope::SharedGemini) && !bucket.is_shared_gemini() {
+                continue;
+            }
             if let Some(window) = bucket.window(&title)? {
                 windows.push(window);
             }
         }
-        if let Some(covers) = nonempty(group.description.as_deref()) {
+        if (matches!(scope, SummaryScope::All) || windows.len() > before)
+            && let Some(covers) = nonempty(group.description.as_deref())
+        {
             models.push(DetailRow {
                 label: title,
                 value: covers
@@ -564,13 +601,7 @@ pub(super) fn parse_for_account(
         }
     }
 
-    Ok(Snapshot {
-        provider: ProviderId::new(PROVIDER_ID),
-        account: account.clone(),
-        captured_at,
-        windows,
-        details: details(status, models),
-    })
+    Ok(QuotaSummary { windows, models })
 }
 
 /// The sections under the bars: who the account is on, and which models each bar covers.
@@ -763,6 +794,13 @@ struct Remaining {
 }
 
 impl Bucket {
+    fn is_shared_gemini(&self) -> bool {
+        self.bucket_id.as_deref().is_some_and(|id| {
+            let (pool, length) = pool_and_length(id, self.window.as_deref());
+            pool == "gemini" && length.is_some()
+        })
+    }
+
     /// This bucket as a window, or `None` when the provider says it does not apply.
     fn window(&self, group: &str) -> Result<Option<Window>, ProviderError> {
         let id = nonempty(self.bucket_id.as_deref()).ok_or_else(|| {
