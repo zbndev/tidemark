@@ -34,6 +34,7 @@ whose services the cards are about:
 | `tidemark-ibmbob-symbolic.svg` | IBM (Bob) |
 | `tidemark-kilo-symbolic.svg` | Kilo Code, Inc. |
 | `tidemark-kimi-symbolic.svg` | Moonshot AI (Kimi) |
+| `tidemark-kunavo-symbolic.svg` | Kunavo (kunavo.com) |
 | `tidemark-litellm-symbolic.svg` | The LiteLLM project |
 | `tidemark-llmproxy-symbolic.svg` | The LLM Proxy project |
 | `tidemark-longcat-symbolic.svg` | LongCat AI (Meituan) |
@@ -90,10 +91,12 @@ ClinePass one, its file notes, is
 Cline's own bot icon from [cline.bot/brand](https://cline.bot/brand), and the OpenAI one
 is the blossom CodexBar files under its codex name. The NanoGPT mark is a single-colour
 trace of NanoGPT's official
-[`Nano-gptFilled.png`](https://nano-gpt.com/logo/Nano-gptFilled.png) asset. Each was reduced to a
+[`Nano-gptFilled.png`](https://nano-gpt.com/logo/Nano-gptFilled.png) asset. The Kunavo mark comes
+from the [official monochrome SVG](https://kunavo.com/press/kunavo-logo-mono.svg).
+Each was reduced to a
 single-colour path set and stripped of the fills, gradients, masks and filters the
 originals carry — a symbolic icon is recoloured by the theme and cannot keep
-them; the ai&, ClawRouter, Fireworks, LiteLLM, OpenRouter, Sakana, Synthetic and Wayfinder marks were first
+them; the ai&, ClawRouter, Fireworks, Kunavo, LiteLLM, OpenRouter, Sakana, Synthetic and Wayfinder marks were first
 drawn as strokes, a stroke being as single-colour as a fill, and their strokes have since
 been outlined into the filled paths that ship, so symbolic recolouring uses the same
 filled-outline representation for every mark. The outlining is a change of representation, not of shape. Each was then

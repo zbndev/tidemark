@@ -1,0 +1,9 @@
+<!-- Kunavo mark, used to identify the service. See docs/TRADEMARKS.md. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000">
+  <g transform="translate(1 1) scale(0.34375)">
+    <path fill-rule="evenodd" d="M16 0H48A16 16 0 0 1 64 16V48A16 16 0 0 1 48 64H16A16 16 0 0 1 0 48V16A16 16 0 0 1 16 0ZM16 4H48A12 12 0 0 1 60 16V48A12 12 0 0 1 48 60H16A12 12 0 0 1 4 48V16A12 12 0 0 1 16 4Z"/>
+    <path d="M25 16L25 48A3 3 0 0 1 19 48L19 16A3 3 0 0 1 25 16Z"/>
+    <path d="M19.8787 31.8787L37.8787 13.8787A3 3 0 0 1 42.1213 18.1213L24.1213 36.1213A3 3 0 0 1 19.8787 31.8787Z"/>
+    <path d="M27.6828 28.442L44.1828 45.942A3 3 0 0 1 39.8172 50.058L23.3172 32.558A3 3 0 0 1 27.6828 28.442Z"/>
+  </g>
+</svg>
