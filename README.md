@@ -286,6 +286,5 @@ The provider marks under `data/icons` are their owners' trademarks and are not c
 this licence; see [`docs/TRADEMARKS.md`](docs/TRADEMARKS.md), which also explains how to
 build without them.
 
-Most provider protocol details come from [CodexBar](https://github.com/steipete/CodexBar)
-(MIT). The Kunavo adapter follows the [balance API reference](https://kunavo.com/docs/usage#balance)
-for wallet reservations and monthly limits.
+Provider protocol details are taken from [CodexBar](https://github.com/steipete/CodexBar)
+(MIT).
