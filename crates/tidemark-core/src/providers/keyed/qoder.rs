@@ -417,14 +417,13 @@ fn quota(
             "Qoder quota values must be nonnegative",
         ));
     }
-    let percentage = optional_number(summary, "usagePercentage", "usage_percentage")?
-        .unwrap_or_else(|| {
-            if limit == 0.0 {
-                100.0
-            } else {
-                used / limit * 100.0
-            }
-        });
+    let percentage = optional_number(summary, "usagePercentage", "usage_percentage")?.unwrap_or({
+        if limit == 0.0 {
+            100.0
+        } else {
+            used / limit * 100.0
+        }
+    });
     if !percentage.is_finite() {
         return Err(ProviderError::malformed(
             "Qoder usagePercentage must be finite",
