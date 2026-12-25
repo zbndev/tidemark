@@ -56,6 +56,7 @@ pub mod groq;
 pub mod ibmbob;
 pub mod kilo;
 pub mod kimi;
+pub mod kunavo;
 pub mod litellm;
 pub mod llmproxy;
 pub mod longcat;
@@ -590,6 +591,7 @@ pub static CATALOG: &[&Spec] = &[
     &deepseek::SPEC,
     &elevenlabs::SPEC,
     &kimi::SPEC,
+    &kunavo::SPEC,
     &minimax::SPEC,
     &moonshot::SPEC,
     &neuralwatt::SPEC,

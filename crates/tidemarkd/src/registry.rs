@@ -2128,7 +2128,7 @@ mod tests {
     }
 
     #[test]
-    // The Unix catalog is 58 providers; Windows excludes t3chat (its HTTP stack needs
+    // The Unix catalog is 59 providers; Windows excludes t3chat (its HTTP stack needs
     // boring2, which does not build there — see the SPEC table above), so the count and
     // the register-what-Linux-registers premise are unix-build facts, not defects.
     #[cfg(not(target_os = "windows"))]
@@ -2140,7 +2140,7 @@ mod tests {
                 .is_empty()
         );
         let definitions = catalog_with_plugins(&config, &[]);
-        assert_eq!(definitions.len(), 58);
+        assert_eq!(definitions.len(), 59);
         assert_eq!(definitions[0].provider, "antigravity");
         assert_eq!(definitions[0].credential, CredentialKind::OAuth.as_wire());
         assert_eq!(

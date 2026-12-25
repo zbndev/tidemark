@@ -21,7 +21,7 @@
 Tidemark is a desktop app for Linux and Windows that tracks the usage limits of your AI
 subscriptions and API keys.
 
-- **[58 providers](#supported-providers),** with everything each one reports about your
+- **[59 providers](#supported-providers),** with everything each one reports about your
   usage. A service that is not on the list can be added with a
   [provider plugin](docs/plugin-providers.md).
 - **Multi-account.** Add several accounts of the same provider; each gets its own card.
@@ -221,7 +221,7 @@ Antigravity · Claude · Codex
 **Paste an API key**
 
 ai& · Amp · Chutes · ClawRouter · ClinePass · Codebuff · Crof · Deepgram · DeepInfra · DeepSeek ·
-ElevenLabs · Factory · Fireworks · Groq · IBM Bob · Kilo · Kimi · LiteLLM · LLM Proxy · MiniMax ·
+ElevenLabs · Factory · Fireworks · Groq · IBM Bob · Kilo · Kimi · Kunavo · LiteLLM · LLM Proxy · MiniMax ·
 Moonshot · NanoGPT · Neuralwatt · Ollama · OpenAI · OpenCode Go · OpenRouter · Poe · StepFun ·
 sub2api · Synthetic · Venice · Warp · xAI · Z.ai · ZenMux
 
