@@ -29,7 +29,7 @@ pbkdf2 = { version = "0.13.0", default-features = false, features = ["hmac"] }
 # quick-xml: the plugin SVG sanitizer. A pull parser and a writer, no DOM and no network —
 # an XML library that resolved an external entity or a DTD would defeat the point of
 # sanitizing at all.
-quick-xml = { version = "0.42.0", default-features = false }
+quick-xml = { version = "0.43.0", default-features = false }
 sha1 = { version = "0.11.0", default-features = false }
 # `socks`: without it a `socks5://` proxy URL parses and then refuses every connection
 # made through it. `system-proxy`: what "no proxy configured here" falls back to.
@@ -52,7 +52,7 @@ tracing = "0.1.44"
 # unconditionally on boring2 (BoringSSL), which does not build on Windows yet —
 # reversible once boring-sys2 builds there.
 [target.'cfg(unix)'.dependencies]
-rusqlite = "0.40.2"
+rusqlite = "0.44.0"
 oo7 = { version = "0.6.0", default-features = false, features = ["native_crypto", "tokio"] }
 # wreq: the browser-emulating HTTP stack T3 Chat's Vercel edge demands — it gates on the
 # client's TLS/HTTP2 fingerprint, and no honest rustls ClientHello passes (see
